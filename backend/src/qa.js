@@ -1,7 +1,7 @@
 import { writeAudit, writeQaRecord } from './audit.js';
 import { applicableVersion, caliberCandidates } from './calibers.js';
 import { getDb } from './db.js';
-import { complete, resolveConfig } from './llm.js';
+import { complete, completeStream, resolveConfig } from './llm.js';
 import { corpus, corpusDistilled } from './materials.js';
 import { currentStatParams } from './stats.js';
 import {
@@ -299,12 +299,12 @@ export function composeAnswer(evidence) {
   return { answer: blocks.join('\n\n'), citations, conflicts, risks, versionNotes, caliberLines };
 }
 
-async function openModelAnswer(question, history) {
+async function openModelAnswer(question, history, onDelta) {
   const prior = (history || []).slice(-6).map((item) => ({
     role: item.role === 'assistant' ? 'assistant' : 'user',
     content: String(item.content || '').slice(0, 800)
   }));
-  return complete([
+  const messages = [
     {
       role: 'system',
       content: `你是企业知识问答平台接入的 ${resolveConfig().model}。当前用户授权范围内没有可引用的已入库材料，请直接回答，不要拒绝。
@@ -314,7 +314,9 @@ async function openModelAnswer(question, history) {
     },
     ...prior,
     { role: 'user', content: question }
-  ], { temperature: 0.4, timeout: 45000 });
+  ];
+  if (onDelta) return completeStream(messages, { temperature: 0.4, timeout: 60000, onDelta });
+  return complete(messages, { temperature: 0.4, timeout: 45000 });
 }
 
 function visiblePassages(user, date) {
@@ -356,7 +358,75 @@ function parseModelJson(raw) {
   }
 }
 
-async function answerFromKnowledge(user, question, date, history) {
+function knowledgeGate(onDelta) {
+  let pending = '';
+  let mode = 'wait';
+  return {
+    push(piece) {
+      if (!onDelta) return;
+      if (mode === 'text') {
+        onDelta(piece);
+        return;
+      }
+      if (mode === 'hold') return;
+      pending += piece;
+      const text = pending.trimStart();
+      if (!text) return;
+      if (text.startsWith('{') || text.startsWith('无法根据给定材料回答') || '无法根据给定材料回答'.startsWith(text)) {
+        if (text.startsWith('{') || text.startsWith('无法根据给定材料回答')) mode = 'hold';
+        return;
+      }
+      mode = 'text';
+      onDelta(pending);
+      pending = '';
+    },
+    held() {
+      return mode !== 'text';
+    }
+  };
+}
+
+function groundKnowledgeAnswer(raw, chosen) {
+  const text = String(raw || '').trim();
+  const parsed = parseModelJson(text);
+  let answer = '';
+  let wanted = new Set();
+  if (parsed) {
+    if (!parsed.covered || !String(parsed.answer || '').trim()) return { covered: false };
+    answer = String(parsed.answer).trim();
+    wanted = new Set((Array.isArray(parsed.passages) ? parsed.passages : []).map(String));
+  } else if (!text || text === '无法根据给定材料回答' || text.startsWith('无法根据给定材料回答')) {
+    return { covered: false };
+  } else {
+    answer = text;
+  }
+  const marked = chosen.filter((item) => answer.includes(`【${item.tag}】`));
+  const used = chosen.filter((item) => wanted.has(item.tag));
+  const pool = (used.length ? used : marked).slice(0, 8);
+  if (!pool.length) return { covered: false };
+  const evidenceText = pool.map((item) => item.item.content).join('\n');
+  if (unsupportedTokens(answer, evidenceText).length) return { covered: false };
+  const items = pool.map((item) => item.item);
+  const citations = [];
+  for (const item of items) {
+    const key = item.kind === 'caliber' ? `c${item.versionId}` : `m${item.chunkId}`;
+    if (!citations.some((citeItem) => citeItem.key === key)) citations.push({ ...cite(item), key });
+  }
+  return {
+    covered: true,
+    extra: {
+      answer,
+      citations,
+      conflicts: findConflicts(items),
+      risks: [],
+      versionNotes: versionNotesOf(items),
+      caliberLines: [],
+      aiUsed: true
+    }
+  };
+}
+
+async function answerFromKnowledge(user, question, date, history, onDelta) {
   const passages = visiblePassages(user, date);
   if (!passages.length) return { covered: false };
   const packed = passages.map((item, index) => ({
@@ -376,45 +446,25 @@ async function answerFromKnowledge(user, question, date, history) {
     if (!chosen.length) return { covered: false };
   }
   const prior = (history || []).slice(-4).map((item) => `${item.role === 'assistant' ? '答' : '问'}：${String(item.content || '').slice(0, 300)}`).join('\n');
-  const raw = await complete([
+  const messages = [
     {
       role: 'system',
       content: `你是企业知识问答助手。用户消息里的段落是其有权查看、且已脱敏的知识库内容。请先读完全部段落，再回答。
 只要某段出现了问题涉及的事项、条件、时限或处理办法，就必须据此回答，不要说知识库没有。
 事实必须来自段落，并在对应句末用【P编号】标注。说法冲突时并列保留。
 不要推测授权范围外是否还有材料，也不要补充段落里没有的数字。
-确实没有任何相关段落时，只输出 {"covered":false}
-能回答时，只输出 {"covered":true,"answer":"……","passages":["P1"]}`
+确实没有任何相关段落时，只输出：无法根据给定材料回答
+能回答时直接输出回答正文，不要 JSON，不要代码块。`
     },
     { role: 'user', content: `${prior ? `最近对话：\n${prior}\n\n` : ''}问题：${question}\n业务时点：${date}\n\n${chosen.map((item) => item.block).join('\n\n')}` }
-  ], { timeout: 60000, temperature: 0.1, maxTokens: 1400 });
-  const parsed = parseModelJson(raw);
-  if (!parsed?.covered || !String(parsed.answer || '').trim()) return { covered: false };
-  const wanted = new Set((Array.isArray(parsed.passages) ? parsed.passages : []).map(String));
-  const marked = chosen.filter((item) => String(parsed.answer).includes(`【${item.tag}】`) || String(parsed.answer).includes(item.tag));
-  const used = chosen.filter((item) => wanted.has(item.tag));
-  const pool = (used.length ? used : marked).slice(0, 8);
-  if (!pool.length) return { covered: false };
-  const evidenceText = pool.map((item) => item.item.content).join('\n');
-  if (unsupportedTokens(parsed.answer, evidenceText).length) return { covered: false };
-  const items = pool.map((item) => item.item);
-  const citations = [];
-  for (const item of items) {
-    const key = item.kind === 'caliber' ? `c${item.versionId}` : `m${item.chunkId}`;
-    if (!citations.some((citeItem) => citeItem.key === key)) citations.push({ ...cite(item), key });
-  }
-  return {
-    covered: true,
-    extra: {
-      answer: String(parsed.answer).trim(),
-      citations,
-      conflicts: findConflicts(items),
-      risks: [],
-      versionNotes: versionNotesOf(items),
-      caliberLines: [],
-      aiUsed: true
-    }
-  };
+  ];
+  const gate = knowledgeGate(onDelta);
+  const raw = onDelta
+    ? await completeStream(messages, { timeout: 90000, temperature: 0.1, maxTokens: 1400, onDelta: (piece) => gate.push(piece) })
+    : await complete(messages, { timeout: 60000, temperature: 0.1, maxTokens: 1400 });
+  const grounded = groundKnowledgeAnswer(raw, chosen);
+  if (grounded.covered && onDelta && gate.held()) onDelta(grounded.extra.answer);
+  return grounded;
 }
 
 function versionNotesOf(items) {
@@ -426,7 +476,8 @@ function versionNotesOf(items) {
   return [...map.values()];
 }
 
-export async function answerQuestion({ user, question, businessDate, conversationId, history, ip, persist = true }) {
+export async function answerQuestion({ user, question, businessDate, conversationId, history, ip, persist = true, onEvent }) {
+  const emit = typeof onEvent === 'function' ? onEvent : () => {};
   const cleanQuestion = desensitize(String(question || '').trim());
   if (!cleanQuestion.text) throw httpError(400, '请输入问题');
   const evidence = retrieveEvidence({ user, question: cleanQuestion.text, businessDate, history });
@@ -438,14 +489,26 @@ export async function answerQuestion({ user, question, businessDate, conversatio
   let extra = { answer: NO_EVIDENCE, citations: [], conflicts: [], risks: [], versionNotes: [], caliberLines: [], aiUsed: false };
   const aiOn = resolveConfig().enabled;
   let knowledgeFailed = false;
+  let streamed = false;
+  const pushDelta = (text) => {
+    if (!text) return;
+    streamed = true;
+    emit({ type: 'delta', text });
+  };
   if (aiOn) {
+    emit({ type: 'status', text: '正在阅读你能看到的材料' });
     try {
-      const ai = await answerFromKnowledge(user, cleanQuestion.text, evidence.date, history);
+      const ai = await answerFromKnowledge(user, cleanQuestion.text, evidence.date, history, onEvent ? pushDelta : null);
       if (ai?.covered) {
         outcome = 'hit';
         extra = ai.extra;
-      } else if (outcome !== 'denied') {
-        outcome = 'miss';
+        if (onEvent && !streamed) pushDelta(extra.answer);
+      } else {
+        if (streamed) {
+          streamed = false;
+          emit({ type: 'replace', text: '' });
+        }
+        if (outcome !== 'denied') outcome = 'miss';
       }
     } catch (error) {
       knowledgeFailed = true;
@@ -466,7 +529,8 @@ export async function answerQuestion({ user, question, businessDate, conversatio
   }
   if (!knowledgeFailed && (outcome === 'miss' || outcome === 'denied')) {
     try {
-      const text = await openModelAnswer(cleanQuestion.text, history);
+      if (onEvent) emit({ type: 'status', text: '材料里没有可直接引用的依据，正在请模型回答' });
+      const text = await openModelAnswer(cleanQuestion.text, history, onEvent ? pushDelta : null);
       if (text) {
         extra = { answer: text, citations: [], conflicts: [], risks: [], versionNotes: [], caliberLines: [], aiUsed: true };
       }
@@ -479,6 +543,8 @@ export async function answerQuestion({ user, question, businessDate, conversatio
   }
   const publicOutcome = outcome === 'hit' ? 'hit' : outcome === 'low_confidence' ? 'low_confidence' : extra.aiUsed ? 'chat' : 'no_evidence';
   const answer = extra.answer;
+  if (onEvent && answer && !streamed) emit({ type: 'replace', text: answer });
+  else if (onEvent && streamed && answer) emit({ type: 'replace', text: answer });
 
   const payload = {
     answer,

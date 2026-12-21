@@ -287,7 +287,18 @@ button, input, select, textarea { font-family: var(--font-body); }
   background: var(--fg); color: #fff;
 }
 .avt .ic { width: 17px; height: 17px; }
-.answer-text { font-size: 15px; line-height: 1.8; color: var(--fg); }
+.answer-text { font-size: 15px; line-height: 1.8; color: var(--fg); white-space: pre-wrap; }
+.answer-text.streaming::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 2px;
+  background: var(--accent);
+  vertical-align: -2px;
+  animation: caret 1s steps(1) infinite;
+}
+@keyframes caret { 50% { opacity: 0; } }
 .answer-text p + p { margin-top: 10px; }
 .answer-text mark { background: color-mix(in oklab, var(--accent), transparent 88%); color: var(--fg); border-radius: 3px; padding: 0 2px; }
 

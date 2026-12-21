@@ -172,6 +172,43 @@ export function apiRouter() {
       ip: ipOf(req)
     }) });
   }));
+  router.post('/qa/ask-stream', auth, async (req, res) => {
+    const send = (event) => {
+      if (!res.writableEnded) res.write(`data: ${JSON.stringify(event)}\n\n`);
+    };
+    try {
+      const history = [];
+      if (req.body?.conversationId) {
+        const conv = getConversation(req.user, Number(req.body.conversationId));
+        history.push(...conv.messages.map((item) => ({ role: item.role, content: item.content })));
+      }
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.setHeader('X-Accel-Buffering', 'no');
+      res.flushHeaders();
+      req.socket?.setNoDelay?.(true);
+      const data = await answerQuestion({
+        user: req.user,
+        question: req.body?.question,
+        businessDate: req.body?.businessDate,
+        conversationId: req.body?.conversationId,
+        history,
+        ip: ipOf(req),
+        onEvent: send
+      });
+      send({ type: 'done', data });
+    } catch (error) {
+      const status = error.status || 500;
+      if (!res.headersSent) {
+        res.status(status).json({ ok: false, error: error.message || '请求失败' });
+        return;
+      }
+      send({ type: 'error', message: error.message || '请求失败' });
+    }
+    if (!res.writableEnded) res.end();
+  });
   router.get('/conversations', auth, wrap((req, res) => res.json({ ok: true, data: listConversations(req.user) })));
   router.get('/conversations/:id', auth, wrap((req, res) => res.json({ ok: true, data: getConversation(req.user, Number(req.params.id)) })));
 
