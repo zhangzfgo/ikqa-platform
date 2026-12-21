@@ -1,0 +1,15 @@
+{
+  "name": "ikqa-platform",
+  "version": "2.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "postinstall": "npm ci --prefix backend && npm ci --prefix frontend",
+    "build": "npm run build --prefix frontend",
+    "prestart": "npm run build",
+    "start": "npm start --prefix backend",
+    "selfcheck": "npm run selfcheck --prefix backend"
+  }
+}
