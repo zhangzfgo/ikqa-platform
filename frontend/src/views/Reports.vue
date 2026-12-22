@@ -8,7 +8,7 @@
     <div>
       <form class="report-setup no-print" @submit.prevent="generate">
         <div class="field"><label>汇报主题</label><input v-model="topic" placeholder="根据已上传材料填写汇报主题" /></div>
-        <div class="field"><label>业务时点</label><input v-model="businessDate" type="date" /></div>
+        <div class="field"><label>业务时点</label><UiDate v-model="businessDate" aria-label="业务时点" /></div>
         <button class="btn-pill" type="submit" :disabled="generating || !topic.trim()">{{ generating ? '正在生成…' : '生成汇报材料' }}<svg class="ic ic-sm" aria-hidden="true"><use href="#i-chev" /></svg></button>
         <p class="field-help">数字和结论只来自当前库。依据不足时会提示，不会补数。</p>
       </form>
@@ -56,6 +56,7 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import { api, flash } from '../api';
+import UiDate from '../components/UiDate.vue';
 
 const topic = ref('');
 const businessDate = ref(new Date().toISOString().slice(0, 10));

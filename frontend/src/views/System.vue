@@ -44,7 +44,7 @@
           <input v-model="stat.code" placeholder="编码，如 HIT" />
           <input v-model="stat.name" placeholder="名称" />
           <textarea v-model="stat.definition" placeholder="定义"></textarea>
-          <input v-model="stat.effectiveFrom" type="date" />
+          <UiDate v-model="stat.effectiveFrom" aria-label="统计口径生效日期" placeholder="生效日期" />
           <input v-model="stat.changeNote" placeholder="变更说明" />
           <button class="primary">追加口径版本</button>
         </form>
@@ -65,6 +65,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { api, flash } from '../api';
 import { session } from '../session';
+import UiDate from '../components/UiDate.vue';
 
 const meta = ref({});
 const backups = ref([]);

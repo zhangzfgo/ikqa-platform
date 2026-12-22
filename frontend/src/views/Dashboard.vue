@@ -7,8 +7,11 @@
         <p>统计按当前生效的口径计算。普通用户看不到越权明细。</p>
       </div>
       <div class="toolbar">
-        <input v-model="from" type="date" aria-label="统计开始日期" />
-        <input v-model="to" type="date" aria-label="统计结束日期" />
+        <div class="date-range">
+          <UiDate v-model="from" aria-label="统计开始日期" placeholder="开始日期" />
+          <span>至</span>
+          <UiDate v-model="to" aria-label="统计结束日期" placeholder="结束日期" />
+        </div>
         <UiSelect v-model="category" :options="categories" all-label="全部主题" aria-label="统计主题" />
         <button class="ghost" @click="load">刷新</button>
         <button class="primary" @click="download">导出</button>
@@ -70,6 +73,7 @@
 import { onMounted, ref } from 'vue';
 import { api, getToken } from '../api';
 import { pct } from '../labels';
+import UiDate from '../components/UiDate.vue';
 import UiSelect from '../components/UiSelect.vue';
 
 const stats = ref(null);

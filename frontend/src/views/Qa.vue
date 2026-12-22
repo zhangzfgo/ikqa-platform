@@ -13,7 +13,10 @@
       <div class="qa-chips">
         <button v-for="item in examples" :key="item" class="qa-chip" type="button" @click="question = item">{{ item }}</button>
       </div>
-      <div class="qa-hint">业务时点 <input v-model="businessDate" type="date" aria-label="业务时点" /> · 追问会延续本会话</div>
+      <div class="qa-hint">
+        <div class="qa-date">业务时点 <UiDate v-model="businessDate" aria-label="业务时点" /></div>
+        <span>追问会延续本会话</span>
+      </div>
       </div>
             <div class="hero-art" aria-hidden="true">
               <span class="art-cap"><svg class="ic"><use href="#i-pin"></use></svg>出处展示示意 · 每个结论定位到段落</span>
@@ -72,7 +75,7 @@
     <div class="qa-result" v-else aria-live="polite" :aria-busy="loading">
       <div class="row-actions">
         <button class="ghost" type="button" :disabled="loading" @click="fresh">新会话</button>
-        <label class="small">业务时点 <input v-model="businessDate" type="date" aria-label="业务时点" /></label>
+        <div class="small qa-date">业务时点 <UiDate v-model="businessDate" aria-label="业务时点" /></div>
       </div>
       <div v-for="(item, index) in messages" :key="index" class="msg" :class="item.role === 'user' ? 'msg-user' : 'msg-ai'">
         <span v-if="item.role !== 'user'" class="avt"><svg class="ic" aria-hidden="true"><use href="#i-spark"></use></svg></span>
@@ -104,6 +107,7 @@
 import { nextTick, onMounted, ref } from 'vue';
 import { api, apiStream, flash } from '../api';
 import { outcomeName } from '../labels';
+import UiDate from '../components/UiDate.vue';
 
 const conversations = ref([]);
 const messages = ref([]);

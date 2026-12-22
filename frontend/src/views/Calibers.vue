@@ -21,7 +21,7 @@
           <form class="grid" style="margin-top:14px" @submit.prevent="addVersion(item)">
             <input v-model="drafts[item.id].definition" placeholder="新定义" />
             <input v-model="drafts[item.id].scope" placeholder="适用范围" />
-            <input v-model="drafts[item.id].effectiveFrom" type="date" />
+            <UiDate v-model="drafts[item.id].effectiveFrom" aria-label="版本生效日期" placeholder="生效日期" />
             <input v-model="drafts[item.id].changeNote" placeholder="变更说明" />
             <div class="row-actions">
               <button class="primary">追加版本</button>
@@ -37,7 +37,7 @@
         <label>级别</label><UiSelect v-model="form.level" :options="levelName" aria-label="级别" />
         <label>定义</label><textarea v-model="form.definition"></textarea>
         <label>适用范围</label><input v-model="form.scope" />
-        <label>生效日期</label><input v-model="form.effectiveFrom" type="date" />
+        <label>生效日期</label><UiDate v-model="form.effectiveFrom" aria-label="生效日期" />
         <label>说明</label><input v-model="form.changeNote" />
         <button class="primary" style="margin-top:12px">建立</button>
       </form>
@@ -55,6 +55,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { api, flash } from '../api';
 import { levelName, statusName } from '../labels';
 import { session } from '../session';
+import UiDate from '../components/UiDate.vue';
 import UiSelect from '../components/UiSelect.vue';
 
 const rows = ref([]);
