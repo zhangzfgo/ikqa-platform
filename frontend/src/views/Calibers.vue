@@ -17,7 +17,8 @@
             <div class="txt"><b>v{{ version.versionNo }}</b> {{ version.effectiveFrom }} 至 {{ version.effectiveTo || '长期' }}。{{ version.definition }}<div class="muted">适用范围：{{ version.scope }}。{{ version.changeNote }}</div></div>
           </div>
           </div>
-          <form v-if="canEdit && item.status === 'active'" class="grid" style="margin-top:8px" @submit.prevent="addVersion(item)">
+          <details v-if="canEdit && item.status === 'active'" class="cal-editor"><summary>维护口径版本</summary>
+          <form class="grid" style="margin-top:14px" @submit.prevent="addVersion(item)">
             <input v-model="drafts[item.id].definition" placeholder="新定义" />
             <input v-model="drafts[item.id].scope" placeholder="适用范围" />
             <input v-model="drafts[item.id].effectiveFrom" type="date" />
@@ -26,7 +27,7 @@
               <button class="primary">追加版本</button>
               <button class="ghost" type="button" @click="retire(item)">停用</button>
             </div>
-          </form>
+          </form></details>
         </article>
       <form v-if="creating" class="cal-card" @submit.prevent="create">
         <h3>新建口径</h3>

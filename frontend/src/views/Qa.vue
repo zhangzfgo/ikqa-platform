@@ -1,25 +1,46 @@
 <template>
   <div>
     <div class="qa-hero" v-if="!messages.length">
-      <p class="eyebrow">智能问答</p>
-      <h1>有什么可以帮您？</h1>
-      <p class="hero-sub">先由模型阅读你能看到的材料再回答 · 对不上时再按通用知识回答 · 引用会标出段落</p>
+      <div class="hero-grid"><div class="hero-copy">
+      <p class="eyebrow light">智能问答</p>
+      <h1>问一句，<br />答案回到原文。</h1>
+      <p class="hero-sub">答案附原文出处 · 口径按业务时点适用 · 通用知识回答单独标注</p>
       <form class="qa-box" @submit.prevent="ask">
         <svg class="ic search-ic" aria-hidden="true"><use href="#i-search"></use></svg>
-        <input v-model="question" type="text" placeholder="输入问题，例如：这份制度里的时限是多少？" autocomplete="off" aria-label="输入问题" />
-        <button class="btn-pill" type="submit" :disabled="loading">{{ loading ? '生成中' : '提问' }}<svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow-up"></use></svg></button>
+        <input v-model="question" type="text" placeholder="输入问题，例如：差旅报销标准是多少？" autocomplete="off" aria-label="输入问题" />
+        <button class="btn-pill" type="submit" :disabled="loading || !question.trim()">{{ loading ? '生成中' : '提问' }}<svg class="ic ic-sm" aria-hidden="true"><use href="#i-arrow-up"></use></svg></button>
       </form>
       <div class="qa-chips">
         <button v-for="item in examples" :key="item" class="qa-chip" type="button" @click="question = item">{{ item }}</button>
       </div>
-      <div class="qa-hint">业务时点 <input v-model="businessDate" type="date" /> · 追问会带上本会话的上一问</div>
+      <div class="qa-hint">业务时点 <input v-model="businessDate" type="date" aria-label="业务时点" /> · 追问会延续本会话</div>
+      </div>
+            <div class="hero-art" aria-hidden="true">
+              <span class="art-cap"><svg class="ic"><use href="#i-pin"></use></svg>出处展示示意 · 每个结论定位到段落</span>
+              <div class="src-card c1">
+                <span class="sc-badge ft-word">W</span>
+                <span class="sc-body"><span class="sc-title">差旅费报销管理办法 v2.1</span><span class="sc-loc">第三章 第 3.2 节 · 住宿费分档标准表</span></span>
+                <span class="sc-ok"><svg class="ic"><use href="#i-check"></use></svg>示意</span>
+              </div>
+              <div class="src-card c2">
+                <span class="sc-badge ft-xls">X</span>
+                <span class="sc-body"><span class="sc-title">差旅标准速查表 v1.0</span><span class="sc-loc">Sheet1 · 城市档对照</span></span>
+                <span class="sc-ok"><svg class="ic"><use href="#i-check"></use></svg>示意</span>
+              </div>
+              <div class="src-card c3">
+                <span class="sc-badge ft-txt">T</span>
+                <span class="sc-body"><span class="sc-title">费用归集口径说明 v3.0</span><span class="sc-loc">第一节 · 新口径科目结构</span></span>
+                <span class="sc-ok"><svg class="ic"><use href="#i-check"></use></svg>示意</span>
+              </div>
+            </div>
+      </div>
     </div>
 
     <div class="welcome" v-if="!messages.length">
-      <div class="welcome-head">
+      <div class="welcome-head"><div>
         <p class="eyebrow">平台能力</p>
         <h2>每一条结论，都能回到原文。</h2>
-      </div>
+      </div></div>
       <div class="welcome-grid">
         <article class="feat">
           <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-quote"></use></svg></span>
@@ -28,8 +49,8 @@
         </article>
         <article class="feat">
           <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span>
-          <h3>无据不作答</h3>
-          <p>提问后先由模型阅读你能看到的材料再作答，并标出出处。材料对不上时，再由模型按通用知识回答，并标明这不是材料原文。看不到的材料不会发给模型。</p>
+          <h3>回答有边界</h3>
+          <p>优先依据您可见的材料回答。通用知识回答会单独标注，不与材料原文混淆；不可见的材料不会参与作答。</p>
         </article>
         <article class="feat">
           <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-clock"></use></svg></span>
@@ -38,7 +59,7 @@
         </article>
       </div>
       <div class="panel" v-if="conversations.length" style="margin-top:18px">
-        <div class="panel-head">最近会话<button class="ghost" type="button" @click="fresh">新会话</button></div>
+        <div class="panel-head">最近会话<button class="ghost" type="button" :disabled="loading" @click="fresh">新会话</button></div>
         <div class="doc-list">
           <button v-for="item in conversations" :key="item.id" class="doc-item" type="button" @click="open(item.id)">
             <div class="t"><span>{{ item.title }}</span></div>
@@ -48,10 +69,10 @@
       </div>
     </div>
 
-    <div class="qa-result" v-else>
+    <div class="qa-result" v-else aria-live="polite" :aria-busy="loading">
       <div class="row-actions">
-        <button class="ghost" type="button" @click="fresh">新会话</button>
-        <label class="small">业务时点 <input v-model="businessDate" type="date" /></label>
+        <button class="ghost" type="button" :disabled="loading" @click="fresh">新会话</button>
+        <label class="small">业务时点 <input v-model="businessDate" type="date" aria-label="业务时点" /></label>
       </div>
       <div v-for="(item, index) in messages" :key="index" class="msg" :class="item.role === 'user' ? 'msg-user' : 'msg-ai'">
         <span v-if="item.role !== 'user'" class="avt"><svg class="ic" aria-hidden="true"><use href="#i-spark"></use></svg></span>
@@ -70,9 +91,10 @@
           </div>
         </div>
       </div>
-      <form class="qa-box" style="margin:8px 0 0;max-width:none;box-shadow:var(--elev-ring)" @submit.prevent="ask">
+      <div v-if="loading" class="typing" role="status" aria-label="正在生成回答"><i></i><i></i><i></i><span class="sr-only">正在生成回答</span></div>
+      <form class="qa-box followup-box" @submit.prevent="ask">
         <input v-model="question" type="text" placeholder="继续追问" aria-label="继续追问" />
-        <button class="btn-pill" type="submit" :disabled="loading">{{ loading ? '生成中' : '提问' }}</button>
+        <button class="btn-pill" type="submit" :disabled="loading || !question.trim()">{{ loading ? '生成中' : '提问' }}</button>
       </form>
     </div>
   </div>
@@ -90,7 +112,9 @@ const question = ref('');
 const businessDate = ref(new Date().toISOString().slice(0, 10));
 const loading = ref(false);
 const examples = [
-  '你好，你是什么模型'
+  '差旅报销标准是多少？',
+  '现在的活跃用户如何定义？',
+  '材料补正时限是多久？'
 ];
 
 function linkOf(cite) {

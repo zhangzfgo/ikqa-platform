@@ -3,8 +3,8 @@
     <div class="page-bar">
       <div class="page-head">
         <p class="eyebrow">知识接入与管理</p>
-        <h1>{{ detail ? detail.title : '材料库' }}</h1>
-        <p>历史版本保留。条目数只计有效和修订中的材料，下线和合并不重复计数。</p>
+        <h1>材料库</h1>
+        <p>材料按主题分类管理，保留历史版本与更正记录。选择材料，查看原文、版本关系与知识要点。</p>
       </div>
       <div class="row-actions">
         <button v-if="detail" class="ghost" @click="router.push('/knowledge')">返回列表</button>
@@ -12,17 +12,25 @@
       </div>
     </div>
     <div v-if="successMessage" class="ingest-success" role="status">{{ successMessage }}</div>
-    <div v-if="!detail">
-      <div class="toolbar" style="margin-bottom:14px">
-        <input v-model="keyword" placeholder="搜索标题" @keyup.enter="load" />
-        <select v-model="level"><option value="">全部级别</option><option value="public">公开</option><option value="internal">内部</option><option value="confidential">受限</option></select>
-        <select v-model="status"><option value="">全部状态</option><option value="active">有效</option><option value="revising">修订中</option><option value="offline">已下线</option><option value="merged">已合并</option></select>
+    <div class="toolbar library-toolbar">
+        <input v-model="keyword" aria-label="搜索材料标题" placeholder="搜索材料标题" @keyup.enter="load" />
+        <select v-model="level" aria-label="材料级别"><option value="">全部级别</option><option value="public">公开</option><option value="internal">内部</option><option value="confidential">受限</option></select>
+        <select v-model="status" aria-label="材料状态"><option value="">全部状态</option><option value="active">有效</option><option value="revising">修订中</option><option value="offline">已下线</option><option value="merged">已合并</option></select>
         <button class="ghost" @click="load">筛选</button>
       </div>
+    <div class="doc-layout">
+      <aside class="panel">
+        <div class="panel-head">分类</div>
+        <nav class="cat-list" aria-label="材料分类">
+          <router-link class="cat side-link" to="/knowledge" :aria-current="!category ? 'true' : 'false'">全部材料<span class="n">{{ navigationMaterials.length }}</span></router-link>
+          <router-link v-for="name in categories" :key="name" class="cat side-link" :to="{ path: '/knowledge', query: { category: name } }" :aria-current="category === name ? 'true' : 'false'">{{ name }}<span class="n">{{ navigationMaterials.filter(item => item.category === name).length }}</span></router-link>
+        </nav>
+      </aside>
       <div class="panel">
         <div class="panel-head"><span>{{ category || '全部材料' }}</span><span class="ph-meta">{{ rows.length }} 份</span></div>
         <div class="doc-list">
-          <div v-for="row in rows" :key="row.id" class="doc-item" @click="router.push(`/knowledge/${row.id}`)">
+          <div v-for="row in rows" :key="row.id" class="doc-item" :class="{ sel: detail?.id === row.id }">
+            <router-link class="material-link side-link" :to="{ path: '/knowledge/' + row.id, query: category ? { category } : {} }" :aria-current="detail?.id === row.id ? 'true' : 'false'">
             <div class="t">
               <span class="ftype" :class="fileClass(row)">{{ fileMark(row) }}</span>
               <span>{{ row.title }}</span>
@@ -34,15 +42,27 @@
               <span>v{{ row.versionCount }}</span><span class="dot-sep">·</span>
               <span>{{ sourceName[row.sourceType] }}</span><span class="dot-sep">·</span>
               <span>{{ row.updatedAt }}</span>
-              <button v-if="canEdit" class="danger" type="button" @click.stop="removeMaterial(row)">删除</button>
+
             </div>
+            </router-link>
+            <button
+              v-if="canEdit"
+              class="danger material-delete"
+              type="button"
+              :aria-label="`删除材料《${row.title}》`"
+              :disabled="deletingId !== null"
+              @click="removeMaterial(row)"
+            >{{ deletingId === row.id ? '删除中…' : '删除' }}</button>
           </div>
-          <div v-if="!rows.length" class="empty-hint">知识库是空的。请接入自己的文件，系统不会预置材料。</div>
+          <div v-if="!rows.length" class="empty-hint"><svg class="ic empty-icon" aria-hidden="true"><use href="#i-folder" /></svg>{{ keyword || level || status || category ? '暂无符合筛选条件的材料' : '暂无材料，接入文件后即可开始问答' }}</div>
         </div>
       </div>
-    </div>
-    <div v-else>
-      <div class="card">
+      <section class="panel detail-panel">
+        <div class="panel-head">材料详情<span class="ph-meta" v-if="detail">{{ detail.versions.length }} 个版本</span></div>
+        <div v-if="!detail" class="empty-hint"><svg class="ic empty-icon" aria-hidden="true"><use href="#i-quote" /></svg>选择左侧材料查看详情、版本与更正留痕</div>
+        <div v-else class="detail-body">
+          <div class="detail-top"><span class="ftype" :class="fileClass(detail)">{{ fileMark(detail) }}</span><h3>{{ detail.title }}</h3></div>
+      <div class="material-actions">
         <div class="row-actions">
           <span class="tag">{{ detail.category }}</span>
           <span class="tag">{{ levelName[detail.level] }}</span>
@@ -58,7 +78,7 @@
           <button class="ghost" @click="distill">用模型重新蒸馏</button>
         </div>
         <div class="row-actions" style="margin-top:12px" v-if="canEdit">
-          <button class="danger" type="button" @click="removeMaterial(detail)">删除这份材料</button>
+          <button class="danger" type="button" :disabled="deletingId !== null" @click="removeMaterial(detail)">{{ deletingId === detail.id ? '删除中…' : '删除这份材料' }}</button>
         </div>
         <form v-if="showVersion" class="grid" style="margin-top:12px" @submit.prevent="saveVersion">
           <textarea v-model="versionText" placeholder="新版本正文。旧版本仍可查阅。"></textarea>
@@ -82,17 +102,19 @@
 {{ chunk.content }}</pre>
       </article>
     </div>
+      </section>
+    </div>
     <!-- 挂载到 body，避免页面位移动画改变固定定位弹窗的包含块。 -->
     <Teleport to="body">
     <div v-if="creating" class="dialog-mask" @click.self="!creatingBusy && (creating = false)">
-      <form class="dialog" :aria-busy="creatingBusy" @submit.prevent="create">
+      <form class="dialog" role="dialog" aria-modal="true" aria-label="接入材料" :aria-busy="creatingBusy" @submit.prevent="create">
         <h3>接入材料</h3>
         <fieldset class="ingest-fields" :disabled="creatingBusy">
         <div class="tabs">
-          <button type="button" class="ghost" @click="mode = 'file'">文件</button>
-          <button type="button" class="ghost" @click="mode = 'online'">在线录入</button>
-          <button type="button" class="ghost" @click="mode = 'web'">网页</button>
-          <button type="button" class="ghost" @click="mode = 'batch'">批量 JSON</button>
+          <button type="button" class="ghost" :class="{ on: mode === 'file' }" @click="mode = 'file'">文件</button>
+          <button type="button" class="ghost" :class="{ on: mode === 'online' }" @click="mode = 'online'">在线录入</button>
+          <button type="button" class="ghost" :class="{ on: mode === 'web' }" @click="mode = 'web'">网页</button>
+          <button type="button" class="ghost" :class="{ on: mode === 'batch' }" @click="mode = 'batch'">批量 JSON</button>
         </div>
         <div class="grid two">
           <div><label>标题</label><input v-model="form.title" /></div>
@@ -134,16 +156,19 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { computed, inject, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, flash } from '../api';
 import { levelName, sourceName, statusName } from '../labels';
 import { session } from '../session';
 
+const navigationMaterials = inject('navigationMaterials', ref([]));
+const refreshMaterials = inject('refreshMaterials', () => {});
 const route = useRoute();
 const router = useRouter();
 const rows = ref([]);
 const detail = ref(null);
+const deletingId = ref(null);
 const categories = ref([]);
 const keyword = ref('');
 const category = ref('');
@@ -196,7 +221,17 @@ async function load() {
 
 async function loadDetail(id) {
   try {
-    detail.value = await api(`/api/materials/${id}`);
+    const data = await api(`/api/materials/${id}`);
+    if (String(route.params.id) !== String(id)) return;
+    detail.value = data;
+    await nextTick();
+    if (route.hash) {
+      const target = document.getElementById(decodeURIComponent(route.hash.slice(1)));
+      const panel = target?.closest('.detail-body');
+      if (target && panel && panel.scrollHeight > panel.clientHeight) {
+        panel.scrollTop += target.getBoundingClientRect().top - panel.getBoundingClientRect().top - 20;
+      } else target?.scrollIntoView({ block: 'nearest' });
+    }
   } catch (error) {
     detail.value = null;
     flash(error.message);
@@ -245,6 +280,7 @@ async function create() {
     creating.value = false;
     similar.value = [];
     Object.assign(form, { title: '', content: '', url: '', batch: '', file: null });
+    refreshMaterials();
     if (data.material) await router.push(`/knowledge/${data.material.id}`);
     else await load();
   } catch (error) {
@@ -268,18 +304,23 @@ async function saveVersion() {
 }
 
 async function removeMaterial(row) {
+  if (!canEdit.value || deletingId.value !== null) return;
   const id = row?.id;
   const title = row?.title;
   if (!id || !window.confirm(`确定删除《${title}》？正文、历史版本和蒸馏要点会一起删除。已经回答过的问题不会改写。`)) return;
+  deletingId.value = id;
   try {
     await api(`/api/materials/${id}`, { method: 'DELETE' });
-    if (detail.value?.id === id) {
+    if (String(route.params.id) === String(id)) {
       detail.value = null;
-      await router.push('/knowledge');
+      await router.push({ path: '/knowledge', query: route.query });
     }
     await load();
+    refreshMaterials();
   } catch (error) {
     flash(error.message);
+  } finally {
+    deletingId.value = null;
   }
 }
 
@@ -312,11 +353,13 @@ async function merge() {
 
 watch(() => [route.params.id, route.query.category], ([id, queryCategory]) => {
   category.value = queryCategory || '';
-  if (id) loadDetail(id);
-  else {
+  showVersion.value = false;
+  showMerge.value = false;
+  load();
+  if (id) {
     detail.value = null;
-    load();
-  }
+    loadDetail(id);
+  } else detail.value = null;
 }, { immediate: true });
 
 onMounted(async () => {

@@ -7,9 +7,9 @@
         <p>统计按当前生效的口径计算。普通用户看不到越权明细。</p>
       </div>
       <div class="toolbar">
-        <input v-model="from" type="date" />
-        <input v-model="to" type="date" />
-        <select v-model="category">
+        <input v-model="from" type="date" aria-label="统计开始日期" />
+        <input v-model="to" type="date" aria-label="统计结束日期" />
+        <select v-model="category" aria-label="统计主题">
           <option value="">全部主题</option>
           <option v-for="item in categories" :key="item">{{ item }}</option>
         </select>
@@ -26,9 +26,9 @@
       </div>
       <div class="chart-grid">
         <div class="chart-panel">
-          <h4>按日提问</h4>
+          <h4>每日提问量<span>按所选周期统计</span></h4>
           <div v-if="!stats.byDay.length" class="muted">这个周期还没有提问。</div>
-          <div class="bars">
+          <div class="bars" aria-label="每日提问量">
             <div class="bar-row" v-for="row in stats.byDay" :key="row.day">
               <span>{{ row.day.slice(5) }}</span>
               <div class="bar"><i :style="{ width: width(row.questions) }"></i></div>

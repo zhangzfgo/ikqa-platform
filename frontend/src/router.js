@@ -15,6 +15,10 @@ import System from './views/System.vue';
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition;
+    if (to.path !== from.path && !to.hash) return { top: 0 };
+  },
   routes: [
     { path: '/login', component: Login },
     {

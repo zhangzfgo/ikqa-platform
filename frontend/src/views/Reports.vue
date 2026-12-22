@@ -9,7 +9,7 @@
       <form class="report-setup no-print" @submit.prevent="generate">
         <div class="field"><label>汇报主题</label><input v-model="topic" placeholder="根据已上传材料填写汇报主题" /></div>
         <div class="field"><label>业务时点</label><input v-model="businessDate" type="date" /></div>
-        <button class="btn-pill" type="submit">生成汇报材料</button>
+        <button class="btn-pill" type="submit" :disabled="generating || !topic.trim()">{{ generating ? '正在生成…' : '生成汇报材料' }}<svg class="ic ic-sm" aria-hidden="true"><use href="#i-chev" /></svg></button>
         <p class="field-help">数字和结论只来自当前库。依据不足时会提示，不会补数。</p>
       </form>
       <article v-if="current" class="report-out">
@@ -26,7 +26,7 @@
           <span v-else class="tag good">已冻结</span>
         </div>
       </article>
-      <div class="grid two" style="margin-top:16px">
+      <div class="grid two report-records no-print" style="margin-top:24px">
         <article class="card">
           <h3>生成记录</h3>
           <table>
@@ -37,9 +37,11 @@
               <td><button class="ghost" @click="current = item">打开</button></td>
             </tr>
           </table>
+          <p v-if="!reports.length" class="empty-hint">暂无生成记录，填写主题开始生成汇报。</p>
         </article>
         <article class="card">
           <h3>已发布结论</h3>
+          <p v-if="!conclusions.length" class="empty-hint">暂无已发布结论。发布后将保留当时的内容与口径。</p>
           <div v-for="item in conclusions" :key="item.id" class="small" style="padding:8px 0;border-bottom:1px solid var(--line)">
             <strong>{{ item.title }}</strong>
             <div class="muted">{{ item.businessDate }} · {{ item.note }}</div>
@@ -56,7 +58,8 @@ import { onMounted, ref } from 'vue';
 import { api, flash } from '../api';
 
 const topic = ref('');
-const businessDate = ref('2026-12-18');
+const businessDate = ref(new Date().toISOString().slice(0, 10));
+const generating = ref(false);
 const reports = ref([]);
 const conclusions = ref([]);
 const current = ref(null);
@@ -67,11 +70,15 @@ async function load() {
 }
 
 async function generate() {
+  if (generating.value || !topic.value.trim()) return;
+  generating.value = true;
   try {
     current.value = await api('/api/reports', { method: 'POST', body: { topic: topic.value, businessDate: businessDate.value } });
     load();
   } catch (error) {
     flash(error.message);
+  } finally {
+    generating.value = false;
   }
 }
 

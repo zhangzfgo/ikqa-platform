@@ -5,7 +5,7 @@
       <h1>角色与可见范围</h1>
       <p>业务人员只看公开材料，分析人员可看内部，知识管理员和系统管理员可看受限材料。</p>
     </div>
-    <div class="grid two">
+    <div class="grid two users-grid">
       <article class="perm-wrap">
         <div class="perm-scroll"><table class="perm-table">
           <tr><th>姓名</th><th>用户名</th><th>角色</th><th>部门</th><th>状态</th><th></th></tr>
@@ -14,7 +14,7 @@
             <td>{{ user.username }}</td>
             <td>{{ roleName[user.role] }}</td>
             <td>{{ user.department }}</td>
-            <td>{{ user.status === 'active' ? '启用' : '停用' }}</td>
+            <td><span class="badge" :class="user.status === 'active' ? 'badge-success' : 'badge-muted'">{{ user.status === 'active' ? '启用' : '停用' }}</span></td>
             <td>
               <button v-if="user.id !== session.user.id" class="ghost" @click="toggle(user)">{{ user.status === 'active' ? '停用' : '启用' }}</button>
             </td>
