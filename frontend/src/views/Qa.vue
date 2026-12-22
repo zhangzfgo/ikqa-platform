@@ -4,7 +4,7 @@
       <div class="hero-grid"><div class="hero-copy">
       <p class="eyebrow light">智能问答</p>
       <h1>问一句，<br />答案回到原文。</h1>
-      <p class="hero-sub">答案附原文出处 · 口径按业务时点适用</p>
+      <p class="hero-sub">答案附原文出处 · 口径按业务时点适用 · 冲突时并列展示</p>
       <form class="qa-box" @submit.prevent="ask">
         <svg class="ic search-ic" aria-hidden="true"><use href="#i-search"></use></svg>
         <input v-model="question" type="text" placeholder="输入问题，例如：差旅报销标准是多少？" autocomplete="off" aria-label="输入问题" />
@@ -15,7 +15,7 @@
       </div>
       <div class="qa-hint">
         <div class="qa-date">业务时点 <UiDate v-model="businessDate" aria-label="业务时点" /></div>
-        <span>追问会延续本会话</span>
+        <span>可连续追问</span>
       </div>
       </div>
             <div class="hero-art" aria-hidden="true">
@@ -116,8 +116,11 @@ const question = ref('');
 const businessDate = ref(new Date().toISOString().slice(0, 10));
 const loading = ref(false);
 const examples = [
+  '数据共享的审批时限是多久？',
   '差旅报销标准是多少？',
-  '现在的活跃用户如何定义？',
+  '知识条目是否包含已下线材料？',
+  '2024 年的活跃用户按哪个口径统计？',
+  '现在的活跃用户是如何定义的？',
   '材料补正时限是多久？'
 ];
 

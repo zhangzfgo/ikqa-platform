@@ -4,19 +4,14 @@
     <aside class="sidebar" aria-label="主导航">
       <router-link class="brand side-link" to="/qa" aria-label="回到智能问答">
         <span class="brand-mark"><svg class="ic" aria-hidden="true"><use href="#i-spark" /></svg></span>
-        <span class="brand-text"><b>鸿程智库问答</b><small>智能知识问答与辅助支撑平台 V2.0</small></span>
+        <span class="brand-text">鸿程智库问答</span>
       </router-link>
       <nav class="side-nav">
-        <div class="side-label">工作台</div>
         <router-link v-for="item in workbench" :key="item.to" :to="item.to" class="side-item side-link" :aria-current="isCurrent(item) ? 'true' : 'false'">
           <svg class="ic" aria-hidden="true"><use :href="item.icon" /></svg><span>{{ item.label }}</span>
         </router-link>
-        <div class="side-label">材料分类</div>
-        <router-link v-for="item in categories" :key="item" class="side-item sub side-link" :to="{ path: '/knowledge', query: { category: item } }" :aria-current="route.path.startsWith('/knowledge') && route.query.category === item ? 'true' : 'false'">
-          <span>{{ item }}</span><span class="count">{{ countOf(item) }}</span>
-        </router-link>
         <div class="side-label">运营与治理</div>
-        <router-link v-for="item in governance" :key="item.to" :to="item.to" class="side-item side-link" :aria-current="route.path === item.to ? 'true' : 'false'">
+        <router-link v-for="item in governance" :key="item.to" :to="item.to" class="side-item side-link" :aria-current="isCurrent(item) ? 'true' : 'false'">
           <svg class="ic" aria-hidden="true"><use :href="item.icon" /></svg><span>{{ item.label }}</span>
         </router-link>
       </nav>
@@ -44,16 +39,14 @@
 </template>
 
 <script setup>
-import { computed, onMounted, provide, ref, watch } from 'vue';
+import { computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { api, setToken, ui } from '../api';
+import { setToken, ui } from '../api';
 import { roleName } from '../labels';
 import { session } from '../session';
 
 const route = useRoute();
 const router = useRouter();
-const materials = ref([]);
-const categories = ref([]);
 const canAudit = computed(() => ['admin', 'knowledge_admin'].includes(session.user?.role));
 const isAdmin = computed(() => session.user?.role === 'admin');
 const workbench = [
@@ -79,24 +72,9 @@ function isCurrent(item) {
   return route.path === item.to;
 }
 
-function countOf(name) {
-  return materials.value.filter((row) => row.category === name).length;
-}
-
 function logout() {
   setToken('');
   session.user = null;
   router.push('/login');
 }
-
-async function refreshMaterials() {
-  try { materials.value = await api('/api/materials'); } catch { materials.value = []; }
-}
-provide('navigationMaterials', materials);
-provide('refreshMaterials', refreshMaterials);
-onMounted(async () => {
-  try { categories.value = (await api('/api/meta')).categories || []; } catch { categories.value = []; }
-  await refreshMaterials();
-});
-watch(() => route.path, refreshMaterials);
 </script>

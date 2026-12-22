@@ -156,15 +156,14 @@
 </template>
 
 <script setup>
-import { computed, inject, nextTick, onMounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, flash } from '../api';
 import { levelName, materialStatusName, sourceName, statusName } from '../labels';
 import { session } from '../session';
 import UiSelect from '../components/UiSelect.vue';
 
-const navigationMaterials = inject('navigationMaterials', ref([]));
-const refreshMaterials = inject('refreshMaterials', () => {});
+const navigationMaterials = ref([]);
 const route = useRoute();
 const router = useRouter();
 const rows = ref([]);
@@ -214,6 +213,10 @@ function statusClass(value) {
   if (value === 'revising') return 'warn';
   if (value === 'offline' || value === 'merged') return 'bad';
   return '';
+}
+
+async function refreshMaterials() {
+  try { navigationMaterials.value = await api('/api/materials'); } catch { navigationMaterials.value = []; }
 }
 
 async function load() {
@@ -365,6 +368,7 @@ watch(() => [route.params.id, route.query.category], ([id, queryCategory]) => {
 }, { immediate: true });
 
 onMounted(async () => {
+  refreshMaterials();
   const meta = await api('/api/meta');
   categories.value = meta.categories;
   form.category = meta.categories[0];
