@@ -14,8 +14,8 @@
     <div v-if="successMessage" class="ingest-success" role="status">{{ successMessage }}</div>
     <div class="toolbar library-toolbar">
         <input v-model="keyword" aria-label="搜索材料标题" placeholder="搜索材料标题" @keyup.enter="load" />
-        <select v-model="level" aria-label="材料级别"><option value="">全部级别</option><option value="public">公开</option><option value="internal">内部</option><option value="confidential">受限</option></select>
-        <select v-model="status" aria-label="材料状态"><option value="">全部状态</option><option value="active">有效</option><option value="revising">修订中</option><option value="offline">已下线</option><option value="merged">已合并</option></select>
+        <UiSelect v-model="level" :options="levelName" all-label="全部级别" aria-label="材料级别" />
+        <UiSelect v-model="status" :options="materialStatusName" all-label="全部状态" aria-label="材料状态" />
         <button class="ghost" @click="load">筛选</button>
       </div>
     <div class="doc-layout">
@@ -87,7 +87,7 @@
         </form>
         <form v-if="showMerge" class="toolbar" style="margin-top:12px" @submit.prevent="merge">
           <input v-model.number="intoId" type="number" placeholder="目标材料编号" />
-          <select v-model="mergeMode"><option value="redirect">只归并条目</option><option value="as_version">正文作为目标的新版本</option></select>
+          <UiSelect v-model="mergeMode" :options="mergeModeOptions" aria-label="合并方式" />
           <button class="primary">确认合并</button>
         </form>
       </div>
@@ -118,8 +118,8 @@
         </div>
         <div class="grid two">
           <div><label>标题</label><input v-model="form.title" /></div>
-          <div><label>分类</label><select v-model="form.category"><option v-for="item in categories" :key="item">{{ item }}</option></select></div>
-          <div><label>级别</label><select v-model="form.level"><option value="public">公开</option><option value="internal">内部</option><option value="confidential">受限</option></select></div>
+          <div><label>分类</label><UiSelect v-model="form.category" :options="categories" aria-label="分类" /></div>
+          <div><label>级别</label><UiSelect v-model="form.level" :options="levelName" aria-label="级别" /></div>
         </div>
         <template v-if="mode === 'file'">
           <label>Word / PDF / Excel / TXT / HTML</label>
@@ -159,8 +159,9 @@
 import { computed, inject, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api, flash } from '../api';
-import { levelName, sourceName, statusName } from '../labels';
+import { levelName, materialStatusName, sourceName, statusName } from '../labels';
 import { session } from '../session';
+import UiSelect from '../components/UiSelect.vue';
 
 const navigationMaterials = inject('navigationMaterials', ref([]));
 const refreshMaterials = inject('refreshMaterials', () => {});
@@ -188,6 +189,7 @@ const intoId = ref('');
 const mergeMode = ref('redirect');
 const form = reactive({ title: '', category: '其他', level: 'internal', content: '', url: '', batch: '', file: null });
 const canEdit = computed(() => ['admin', 'knowledge_admin'].includes(session.user?.role));
+const mergeModeOptions = { redirect: '只归并条目', as_version: '正文作为目标的新版本' };
 
 function fileMark(row) {
   const name = String(row.fileName || '').toLowerCase();

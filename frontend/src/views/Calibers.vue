@@ -33,8 +33,8 @@
         <h3>新建口径</h3>
         <label>编码</label><input v-model="form.code" placeholder="CAL-XXX" />
         <label>名称</label><input v-model="form.name" />
-        <label>分类</label><select v-model="form.category"><option v-for="item in categories" :key="item">{{ item }}</option></select>
-        <label>级别</label><select v-model="form.level"><option value="public">公开</option><option value="internal">内部</option><option value="confidential">受限</option></select>
+        <label>分类</label><UiSelect v-model="form.category" :options="categories" aria-label="分类" />
+        <label>级别</label><UiSelect v-model="form.level" :options="levelName" aria-label="级别" />
         <label>定义</label><textarea v-model="form.definition"></textarea>
         <label>适用范围</label><input v-model="form.scope" />
         <label>生效日期</label><input v-model="form.effectiveFrom" type="date" />
@@ -55,6 +55,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { api, flash } from '../api';
 import { levelName, statusName } from '../labels';
 import { session } from '../session';
+import UiSelect from '../components/UiSelect.vue';
 
 const rows = ref([]);
 const categories = ref([]);

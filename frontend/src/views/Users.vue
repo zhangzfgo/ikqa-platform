@@ -28,12 +28,7 @@
         <label>姓名</label><input v-model="form.displayName" />
         <label>部门</label><input v-model="form.department" />
         <label>角色</label>
-        <select v-model="form.role">
-          <option value="staff">业务人员</option>
-          <option value="analyst">分析人员</option>
-          <option value="knowledge_admin">知识管理员</option>
-          <option value="admin">系统管理员</option>
-        </select>
+        <UiSelect v-model="form.role" :options="roleName" aria-label="角色" />
         <button class="primary" style="margin-top:12px">创建</button>
       </form>
     </div>
@@ -45,6 +40,7 @@ import { onMounted, reactive, ref } from 'vue';
 import { api, flash } from '../api';
 import { roleName } from '../labels';
 import { session } from '../session';
+import UiSelect from '../components/UiSelect.vue';
 
 const users = ref([]);
 const form = reactive({ username: '', password: '', displayName: '', department: '', role: 'staff' });

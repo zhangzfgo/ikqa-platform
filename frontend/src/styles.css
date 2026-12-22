@@ -52,7 +52,7 @@ h1, h2, h3, h4 { font-family: var(--font-display); margin: 0; color: var(--fg); 
 p { margin: 0; }
 a { color: var(--accent-active); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
-button, input, select, textarea { font-family: var(--font-body); }
+button, input, textarea { font-family: var(--font-body); }
 [hidden] { display: none !important; }
 ::placeholder { color: var(--muted); opacity: 1; }
 ::selection { background: color-mix(in oklab, var(--accent), transparent 78%); }
@@ -521,18 +521,14 @@ button, input, select, textarea { font-family: var(--font-body); }
 }
 .field { display: flex; flex-direction: column; gap: 7px; }
 .field label { font-size: 13px; font-weight: 500; color: var(--fg); }
-.field input, .field select, .field textarea {
+.field input, .field textarea {
   padding: 11px 13px; border: 1px solid var(--border); border-radius: var(--radius-sm);
   font-size: 14px; color: var(--fg); background: var(--bg); width: 100%;
   transition: border-color var(--motion-fast) var(--ease), box-shadow var(--motion-fast) var(--ease);
   appearance: none;
 }
-.field select {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236e6e73' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 13px center; padding-right: 34px;
-}
-.field input:hover, .field select:hover { border-color: var(--meta); }
-.field input:focus, .field select:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
+.field input:hover { border-color: var(--meta); }
+.field input:focus { outline: none; border-color: var(--accent); box-shadow: var(--focus-ring); }
 .field-help { font-size: 12px; color: var(--muted); line-height: 1.7; }
 .report-setup .btn-pill { align-self: flex-start; }
 
@@ -698,7 +694,7 @@ button, input, select, textarea { font-family: var(--font-body); }
 .tag.bad { color: #b91c1c; background: color-mix(in oklab, var(--danger), transparent 91%); }
 .tag.brass { color: #0062c4; background: color-mix(in oklab, var(--accent), transparent 90%); }
 .toolbar, .row-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.toolbar input, .toolbar select, .card input, .card select, .card textarea, .dialog input, .dialog select, .dialog textarea {
+.toolbar input, .card input, .card textarea, .dialog input, .dialog textarea, .ui-select {
   padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm);
   font-size: 14px; color: var(--fg); background: var(--bg); font-family: var(--font-body);
 }
@@ -767,12 +763,46 @@ tr.clickable:hover td { background: var(--surface); }
 
 /* 真实业务页面的交互与布局适配 */
 :root { --elev-ring: 0 0 0 1px var(--border); --line: var(--border-soft); }
-button, input, select, textarea { font: inherit; }
+button, input, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { opacity: .5; cursor: not-allowed; transform: none; }
-button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
-input, select, textarea { min-width: 0; max-width: 100%; }
+button, a, input, textarea { -webkit-tap-highlight-color: transparent; }
+input, .ui-select, textarea { min-width: 0; max-width: 100%; }
 button, a { touch-action: manipulation; }
+
+/* 下拉选择 */
+.ui-select {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; text-align: left; line-height: 20px;
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
+}
+.toolbar > .ui-select { width: 124px; }
+.material-actions .ui-select { width: 100%; flex-basis: 100%; }
+.ui-select > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ui-select .ic { color: var(--muted); transform: rotate(90deg); transition: transform var(--motion-fast) var(--ease); }
+.ui-select:enabled:hover { border-color: var(--meta); }
+.ui-select:focus-visible, .ui-select[aria-expanded="true"] {
+  border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent);
+}
+.ui-select[aria-expanded="true"] .ic { color: var(--accent); transform: rotate(-90deg); }
+.ui-select-menu {
+  position: fixed; z-index: 90; visibility: hidden; top: 0; left: 0;
+  width: max-content; max-width: calc(100vw - 16px); overflow-y: auto; overscroll-behavior: contain;
+  padding: 5px; border: 1px solid var(--border-soft); border-radius: var(--radius-md);
+  background: var(--bg); box-shadow: var(--shadow-float); font-size: var(--text-sm);
+}
+.ui-select-menu [role="option"] {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 10px; border-radius: var(--radius-sm); cursor: pointer;
+  overflow-wrap: anywhere; line-height: 20px; user-select: none;
+}
+.ui-select-menu .highlighted { background: var(--surface); }
+.ui-select-menu [aria-selected="true"] {
+  color: var(--accent-active); font-weight: 500;
+  background: color-mix(in oklab, var(--accent) 9%, var(--bg));
+}
+.ui-select-menu [aria-selected="true"].highlighted { background: color-mix(in oklab, var(--accent) 14%, var(--bg)); }
+
 .main > .banner { max-width: 1180px; margin-inline: auto; }
 .main:focus { outline: none; }
 .brand-text { min-width: 0; }
@@ -817,14 +847,14 @@ button, a { touch-action: manipulation; }
 .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 .grid.cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .cal-grid { align-items: start; }
-.cal-card input, .cal-card select, .cal-card textarea, .material-actions input, .material-actions select, .material-actions textarea {
+.cal-card input, .cal-card textarea, .material-actions input, .material-actions textarea {
   width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); font-size: 14px;
 }
 .cal-card label { font-size: 13px; color: var(--fg-2); }
 .cal-card textarea { min-height: 100px; resize: vertical; }
 .cal-editor { border-top: 1px solid var(--border-soft); padding-top: 12px; }
 .cal-editor summary { font-size: 13px; color: var(--accent); cursor: pointer; }
-.card > input, .card > select, .card > textarea, .dialog .grid input, .dialog .grid select { width: 100%; }
+.card > input, .card > textarea, .dialog .grid input { width: 100%; }
 .card label { margin-bottom: 7px; }
 .card label:has(input[type='checkbox']) { display: flex; align-items: center; gap: 8px; }
 input[type='checkbox'] { accent-color: var(--accent); }
@@ -890,7 +920,7 @@ tr:hover td { background: var(--surface-warm); }
   .feat { padding: 22px; }
   .page-bar { align-items: flex-start; }
   .toolbar { width: 100%; }
-  .toolbar > input, .toolbar > select { flex: 1 1 130px; max-width: none; }
+  .toolbar > input, .toolbar > .ui-select { flex: 1 1 130px; max-width: none; }
   .card, .cal-card { padding: 20px; }
   .dialog-mask { padding: 12px; }
   .dialog { padding: 20px; }

@@ -9,10 +9,7 @@
       <div class="toolbar">
         <input v-model="from" type="date" aria-label="统计开始日期" />
         <input v-model="to" type="date" aria-label="统计结束日期" />
-        <select v-model="category" aria-label="统计主题">
-          <option value="">全部主题</option>
-          <option v-for="item in categories" :key="item">{{ item }}</option>
-        </select>
+        <UiSelect v-model="category" :options="categories" all-label="全部主题" aria-label="统计主题" />
         <button class="ghost" @click="load">刷新</button>
         <button class="primary" @click="download">导出</button>
       </div>
@@ -73,6 +70,7 @@
 import { onMounted, ref } from 'vue';
 import { api, getToken } from '../api';
 import { pct } from '../labels';
+import UiSelect from '../components/UiSelect.vue';
 
 const stats = ref(null);
 const categories = ref([]);
