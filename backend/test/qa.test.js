@@ -17,7 +17,7 @@ createMaterial(admin, {
 }, 'test');
 
 for (const streaming of [false, true]) {
-  test((streaming ? '流式' : '普通') + '问答仅在可见依据明确命中时请求模型', async (t) => {
+  test((streaming ? '流式' : '普通') + '问答在命中和低置信时请求模型，未命中和无权限时跳过', async (t) => {
     const request = t.mock.method(globalThis, 'fetch', async () => Response.json({
       choices: [{ message: { content: '遵照《公务员法》有关规定执行。【P1】' } }]
     }));
@@ -38,21 +38,50 @@ for (const streaming of [false, true]) {
       assert.equal(result.aiUsed, false);
       assert.deepEqual(result.citations, []);
     }
-    const low = await ask(admin, '旷工');
-    assert.equal(low.outcome, 'low_confidence');
-    assert.match(low.answer, /置信度较低/);
     assert.equal(request.mock.callCount(), 0);
     if (streaming) {
-      assert.deepEqual(events, [miss, denied, low].map(({ answer }) => ({ type: 'replace', text: answer })));
+      assert.deepEqual(events, [miss, denied].map(({ answer }) => ({ type: 'replace', text: answer })));
+    }
+
+    const low = await ask(admin, '旷工');
+    assert.equal(request.mock.callCount(), 1);
+    const body = JSON.parse(request.mock.calls[0].arguments[1].body);
+    assert.match(body.messages.at(-1).content, /旷工的处理：遵照《公务员法》有关规定执行/);
+    assert.equal(low.outcome, 'low_confidence');
+    assert.equal(low.publicOutcome, 'low_confidence');
+    assert.equal(low.aiUsed, true);
+    assert.match(low.answer, /置信度较低/);
+    assert.equal(low.citations[0].title, '机关考勤制度');
+    if (streaming) {
+      const streamed = events.filter((event) => event.type === 'delta').map((event) => event.text).join('');
+      assert.equal(streamed, low.answer);
+      events.length = 0;
     }
 
     const hit = await ask(admin, '旷工的处理');
-    assert.equal(request.mock.callCount(), 1);
+    assert.equal(request.mock.callCount(), 2);
     assert.equal(hit.aiUsed, true);
     assert.equal(hit.citations[0].title, '机关考勤制度');
     if (streaming) assert.ok(events.some((event) => event.type === 'delta' && event.text === hit.answer));
   });
 }
+
+test('低置信时模型缺少引用或调用失败，回退至相关原文', async (t) => {
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json({
+    choices: [{ message: { content: '按一般经验处理。' } }]
+  }));
+  request.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }));
+  for (const onEvent of [undefined, () => {}]) {
+    const result = await answerQuestion({ user: admin, question: '旷工', persist: false, onEvent });
+    assert.equal(result.outcome, 'low_confidence');
+    assert.equal(result.aiUsed, false);
+    assert.match(result.answer, /置信度较低/);
+    assert.match(result.answer, /遵照《公务员法》有关规定执行/);
+    assert.doesNotMatch(result.answer, /一般经验/);
+    assert.equal(result.citations[0].title, '机关考勤制度');
+  }
+  assert.equal(request.mock.callCount(), 2);
+});
 
 test('模型未给出引用时仅展示本地原文，流式响应中也不发送无依据的草稿', async (t) => {
   const request = t.mock.method(globalThis, 'fetch', async () => Response.json({

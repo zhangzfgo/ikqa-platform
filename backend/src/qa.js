@@ -437,21 +437,31 @@ export async function answerQuestion({ user, question, businessDate, conversatio
   else if (evidence.hiddenJudge === 'hit') outcome = 'denied';
 
   let extra = { answer: NO_EVIDENCE, citations: [], conflicts: [], risks: [], versionNotes: [], caliberLines: [], aiUsed: false };
-  if (outcome === 'hit' && resolveConfig().enabled) {
+  if (evidence.support.length && resolveConfig().enabled) {
     emit({ type: 'status', text: '正在阅读你能看到的材料' });
+    const warning = outcome === 'low_confidence' ? '匹配置信度较低，请核对原文后再使用。' : '';
     const pushDelta = (text) => emit({ type: 'delta', text });
+    if (warning) pushDelta(warning + '\n\n');
     try {
       const ai = await answerFromKnowledge(user, cleanQuestion.text, evidence, history, onEvent ? pushDelta : null);
       if (ai.covered) {
         extra = ai.extra;
+        if (warning) {
+          extra.answer = warning + '\n\n' + extra.answer;
+          extra.risks.push(warning);
+        }
       } else {
         const originals = new Set(evidence.support.filter(({ item }) => !item.distilled).map(({ item }) => item.chunkId));
         const support = evidence.support.filter(({ item }) => !item.distilled || !originals.has(item.chunkId));
         extra = composeAnswer({ ...evidence, support });
       }
     } catch (error) {
-      outcome = 'miss';
-      extra.answer = `模型调用失败：${error.message || '请稍后重试'}。本次没有改用关键词摘录。`;
+      if (outcome === 'low_confidence') {
+        extra = composeAnswer(evidence);
+      } else {
+        outcome = 'miss';
+        extra.answer = `模型调用失败：${error.message || '请稍后重试'}。本次没有改用关键词摘录。`;
+      }
     }
   } else if (evidence.support.length) {
     extra = composeAnswer(evidence);
