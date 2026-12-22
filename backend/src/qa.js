@@ -319,31 +319,30 @@ async function openModelAnswer(question, history, onDelta) {
   return complete(messages, { temperature: 0.4, timeout: 45000 });
 }
 
+function passageLocation(item) {
+  return String(item.location).match(/第\d+页/)?.[0] || item.location;
+}
+
+function passageKey(item) {
+  return `${item.kind}|${item.versionId}|${passageLocation(item)}`;
+}
+
 function visiblePassages(user, date) {
   const levels = allowedLevels(user.role);
   const materials = materialCandidates(levels, false);
   const { selected } = selectCaliberItems(caliberCandidates(levels), date, false);
   const groups = new Map();
   for (const item of [...materials, ...selected]) {
-    const page = String(item.location).match(/第\d+页/)?.[0] || item.location;
-    const key = `${item.title}|${page}|${item.kind}`;
+    const key = passageKey(item);
     const piece = String(item.content || '').trim();
     if (!groups.has(key)) {
-      groups.set(key, { ...item, location: page, content: piece });
+      groups.set(key, { ...item, location: passageLocation(item), content: piece });
       continue;
     }
     const group = groups.get(key);
     if (piece && !group.content.includes(piece)) group.content = `${group.content}\n${piece}`;
   }
-  const seen = new Set();
-  const passages = [];
-  for (const item of groups.values()) {
-    const key = `${item.title}|${item.location}|${item.content.replace(/\s+/g, '').slice(0, 180)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    passages.push(item);
-  }
-  return passages;
+  return [...groups.values()];
 }
 
 function parseModelJson(raw) {
@@ -405,7 +404,12 @@ function groundKnowledgeAnswer(raw, chosen) {
   const pool = (used.length ? used : marked).slice(0, 8);
   if (!pool.length) return { covered: false };
   const evidenceText = pool.map((item) => item.item.content).join('\n');
-  if (unsupportedTokens(answer, evidenceText).length) return { covered: false };
+  // 先确认引用有效，再排除系统分配的段落编号，避免把编号当成正文数字。
+  const tags = new Set(pool.map((entry) => entry.tag));
+  const references = [...answer.matchAll(/【(P\d+)】/g)];
+  if (references.some((match) => !tags.has(match[1]))) return { covered: false };
+  const claims = answer.replace(/【P\d+】/g, '');
+  if (unsupportedTokens(claims.normalize('NFKC'), evidenceText.normalize('NFKC')).length) return { covered: false };
   const items = pool.map((item) => item.item);
   const citations = [];
   for (const item of items) {
@@ -426,7 +430,8 @@ function groundKnowledgeAnswer(raw, chosen) {
   };
 }
 
-async function answerFromKnowledge(user, question, date, history, onDelta) {
+async function answerFromKnowledge(user, question, evidence, history, onDelta) {
+  const { date, support, visibleJudge } = evidence;
   const passages = visiblePassages(user, date);
   if (!passages.length) return { covered: false };
   const packed = passages.map((item, index) => ({
@@ -440,9 +445,13 @@ async function answerFromKnowledge(user, question, date, history, onDelta) {
     const picked = parseModelJson(await complete([
       { role: 'system', content: '你只负责从目录中选出能用来回答问题的段落编号，最多 8 个。不能回答就让 passages 为空。只输出 JSON：{"passages":["P1"]}' },
       { role: 'user', content: `问题：${question}\n业务时点：${date}\n\n${catalog.slice(0, 18000)}` }
-    ], { timeout: 45000, temperature: 0, maxTokens: 300 }));
+    ], { timeout: 45000, temperature: 0, maxTokens: 1600 }));
     const ids = Array.isArray(picked?.passages) ? picked.passages.map(String) : [];
-    chosen = packed.filter((item) => ids.includes(item.tag)).slice(0, 8);
+    // 目录可能被截断或选段模型可能返回空结果，保留权限范围内已命中的段落。
+    const matched = new Set(visibleJudge === 'hit' ? support.map((row) => passageKey(row.item)) : []);
+    const hits = packed.filter((entry) => matched.has(passageKey(entry.item)));
+    const selected = packed.filter((entry) => ids.includes(entry.tag));
+    chosen = [...new Set([...hits, ...selected])].slice(0, 8);
     if (!chosen.length) return { covered: false };
   }
   const prior = (history || []).slice(-4).map((item) => `${item.role === 'assistant' ? '答' : '问'}：${String(item.content || '').slice(0, 300)}`).join('\n');
@@ -498,11 +507,15 @@ export async function answerQuestion({ user, question, businessDate, conversatio
   if (aiOn) {
     emit({ type: 'status', text: '正在阅读你能看到的材料' });
     try {
-      const ai = await answerFromKnowledge(user, cleanQuestion.text, evidence.date, history, onEvent ? pushDelta : null);
+      const ai = await answerFromKnowledge(user, cleanQuestion.text, evidence, history, onEvent ? pushDelta : null);
       if (ai?.covered) {
         outcome = 'hit';
         extra = ai.extra;
         if (onEvent && !streamed) pushDelta(extra.answer);
+      } else if (outcome === 'hit' && evidence.support.length) {
+        const originals = new Set(evidence.support.filter(({ item }) => !item.distilled).map(({ item }) => item.chunkId));
+        const support = evidence.support.filter(({ item }) => !item.distilled || !originals.has(item.chunkId));
+        extra = composeAnswer({ ...evidence, support });
       } else {
         if (streamed) {
           streamed = false;
