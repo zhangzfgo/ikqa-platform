@@ -81,6 +81,8 @@
 {{ chunk.content }}</pre>
       </article>
     </div>
+    <!-- 挂载到 body，避免页面位移动画改变固定定位弹窗的包含块。 -->
+    <Teleport to="body">
     <div v-if="creating" class="dialog-mask" @click.self="creating = false">
       <form class="dialog" @submit.prevent="create">
         <h3>接入材料</h3>
@@ -122,6 +124,7 @@
         </div>
       </form>
     </div>
+    </Teleport>
   </div>
 </template>
 
