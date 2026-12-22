@@ -9,7 +9,7 @@ import {
   isFollowUp, keywordCoversQuestion, keywordsOf, normalizeQuestion, nowStamp, today, wantsHistory
 } from './util.js';
 
-const NO_EVIDENCE = '未查到或无权限。当前账号授权范围内没有可引用依据，因此不能给出结论，也不会编造答案；系统同时不会透露授权范围之外是否存在相关材料。';
+const NO_EVIDENCE = '未查询到相关知识点';
 
 function actorOf(user) {
   return { id: user.id, display_name: user.displayName || user.display_name, name: user.displayName };
@@ -70,28 +70,6 @@ function unsupportedTokens(text, evidence) {
     ...numbers.filter((item) => !evidence.includes(item)),
     ...codes.filter((item) => !hay.includes(item.toLowerCase()))
   ];
-}
-
-export async function polishAnswer(evidence, composed) {
-  const evidenceText = evidence.support.map((row) => `${row.item.title}\n${row.item.content}`).join('\n');
-  let lead = null;
-  try {
-    lead = await complete([
-      {
-        role: 'system',
-        content: '你是企业知识问答助手。只根据给定依据写一段简洁中文结论。不要编造数字、代号或口径版本。依据冲突时两种说法都要保留。每句结论后用（出处：材料或口径名）标注。不要使用“口径适用”“原文依据”“差异提示”“版本说明”“风险提示”这些标题。依据不足时只回复：无法根据给定依据回答。'
-      },
-      { role: 'user', content: `问题：${evidence.expanded}\n业务时点：${evidence.date}\n\n依据：\n${evidenceText.slice(0, 8000)}` }
-    ], { timeout: 25000, temperature: 0.1 });
-  } catch {
-    lead = null;
-  }
-  if (!lead || /无法根据给定依据回答/.test(lead) || unsupportedTokens(lead, evidenceText).length) {
-    return { ...composed, aiUsed: false };
-  }
-  const cleaned = lead.replace(/口径适用：|原文依据：|差异提示：|版本说明：|风险提示：/g, '').trim().slice(0, 1200);
-  if (!cleaned) return { ...composed, aiUsed: false };
-  return { ...composed, aiUsed: true, answer: `综合回答：\n${cleaned}\n\n${composed.answer}` };
 }
 
 function scoreItem(item, keywords) {
@@ -299,26 +277,6 @@ export function composeAnswer(evidence) {
   return { answer: blocks.join('\n\n'), citations, conflicts, risks, versionNotes, caliberLines };
 }
 
-async function openModelAnswer(question, history, onDelta) {
-  const prior = (history || []).slice(-6).map((item) => ({
-    role: item.role === 'assistant' ? 'assistant' : 'user',
-    content: String(item.content || '').slice(0, 800)
-  }));
-  const messages = [
-    {
-      role: 'system',
-      content: `你是企业知识问答平台接入的 ${resolveConfig().model}。当前用户授权范围内没有可引用的已入库材料，请直接回答，不要拒绝。
-用户问你是什么模型时，直接说明是 ${resolveConfig().model}。
-回答第一句写明：知识库里没有可引用依据，下面是模型自身的回答，不是材料原文。
-不要编造公司内部文号、出处或“根据某份材料”。不要推测授权范围之外是否存在相关材料。`
-    },
-    ...prior,
-    { role: 'user', content: question }
-  ];
-  if (onDelta) return completeStream(messages, { temperature: 0.4, timeout: 60000, onDelta });
-  return complete(messages, { temperature: 0.4, timeout: 45000 });
-}
-
 function passageLocation(item) {
   return String(item.location).match(/第\d+页/)?.[0] || item.location;
 }
@@ -357,31 +315,17 @@ function parseModelJson(raw) {
   }
 }
 
-function knowledgeGate(onDelta) {
+function citedDeltas(chosen, onDelta) {
   let pending = '';
-  let mode = 'wait';
-  return {
-    push(piece) {
-      if (!onDelta) return;
-      if (mode === 'text') {
-        onDelta(piece);
-        return;
-      }
-      if (mode === 'hold') return;
-      pending += piece;
-      const text = pending.trimStart();
-      if (!text) return;
-      if (text.startsWith('{') || text.startsWith('无法根据给定材料回答') || '无法根据给定材料回答'.startsWith(text)) {
-        if (text.startsWith('{') || text.startsWith('无法根据给定材料回答')) mode = 'hold';
-        return;
-      }
-      mode = 'text';
-      onDelta(pending);
-      pending = '';
-    },
-    held() {
-      return mode !== 'text';
-    }
+  return (piece) => {
+    pending += piece;
+    // 等到引用标记完整再展示对应文字。JSON 格式的回答留到整段校验后展示。
+    if (!piece.includes('】') || pending.trimStart().startsWith('{')) return;
+    const end = pending.lastIndexOf('】') + 1;
+    const cited = pending.slice(0, end);
+    if (!groundKnowledgeAnswer(cited, chosen).covered) return;
+    onDelta(cited);
+    pending = pending.slice(end);
   };
 }
 
@@ -394,7 +338,7 @@ function groundKnowledgeAnswer(raw, chosen) {
     if (!parsed.covered || !String(parsed.answer || '').trim()) return { covered: false };
     answer = String(parsed.answer).trim();
     wanted = new Set((Array.isArray(parsed.passages) ? parsed.passages : []).map(String));
-  } else if (!text || text === '无法根据给定材料回答' || text.startsWith('无法根据给定材料回答')) {
+  } else if (text.startsWith('无法根据给定材料回答') || !/【P\d+】[\s。！？；.!?]*$/.test(text)) {
     return { covered: false };
   } else {
     answer = text;
@@ -431,7 +375,7 @@ function groundKnowledgeAnswer(raw, chosen) {
 }
 
 async function answerFromKnowledge(user, question, evidence, history, onDelta) {
-  const { date, support, visibleJudge } = evidence;
+  const { date, support } = evidence;
   const passages = visiblePassages(user, date);
   if (!passages.length) return { covered: false };
   const packed = passages.map((item, index) => ({
@@ -448,7 +392,7 @@ async function answerFromKnowledge(user, question, evidence, history, onDelta) {
     ], { timeout: 45000, temperature: 0, maxTokens: 1600 }));
     const ids = Array.isArray(picked?.passages) ? picked.passages.map(String) : [];
     // 目录可能被截断或选段模型可能返回空结果，保留权限范围内已命中的段落。
-    const matched = new Set(visibleJudge === 'hit' ? support.map((row) => passageKey(row.item)) : []);
+    const matched = new Set(support.map((row) => passageKey(row.item)));
     const hits = packed.filter((entry) => matched.has(passageKey(entry.item)));
     const selected = packed.filter((entry) => ids.includes(entry.tag));
     chosen = [...new Set([...hits, ...selected])].slice(0, 8);
@@ -459,21 +403,18 @@ async function answerFromKnowledge(user, question, evidence, history, onDelta) {
     {
       role: 'system',
       content: `你是企业知识问答助手。用户消息里的段落是其有权查看、且已脱敏的知识库内容。请先读完全部段落，再回答。
-只要某段出现了问题涉及的事项、条件、时限或处理办法，就必须据此回答，不要说知识库没有。
+仅根据给定段落回答。最近对话只用于理解问题，禁止使用模型自身知识补充答案。
 事实必须来自段落，并在对应句末用【P编号】标注。说法冲突时并列保留。
 不要推测授权范围外是否还有材料，也不要补充段落里没有的数字。
-确实没有任何相关段落时，只输出：无法根据给定材料回答
+段落无法支持回答时，只输出：无法根据给定材料回答
 能回答时直接输出回答正文，不要 JSON，不要代码块。`
     },
     { role: 'user', content: `${prior ? `最近对话：\n${prior}\n\n` : ''}问题：${question}\n业务时点：${date}\n\n${chosen.map((item) => item.block).join('\n\n')}` }
   ];
-  const gate = knowledgeGate(onDelta);
   const raw = onDelta
-    ? await completeStream(messages, { timeout: 90000, temperature: 0.1, maxTokens: 1400, onDelta: (piece) => gate.push(piece) })
+    ? await completeStream(messages, { timeout: 90000, temperature: 0.1, maxTokens: 1400, onDelta: citedDeltas(chosen, onDelta) })
     : await complete(messages, { timeout: 60000, temperature: 0.1, maxTokens: 1400 });
-  const grounded = groundKnowledgeAnswer(raw, chosen);
-  if (grounded.covered && onDelta && gate.held()) onDelta(grounded.extra.answer);
-  return grounded;
+  return groundKnowledgeAnswer(raw, chosen);
 }
 
 function versionNotesOf(items) {
@@ -491,73 +432,33 @@ export async function answerQuestion({ user, question, businessDate, conversatio
   if (!cleanQuestion.text) throw httpError(400, '请输入问题');
   const evidence = retrieveEvidence({ user, question: cleanQuestion.text, businessDate, history });
   let outcome = 'miss';
-  if (evidence.visibleJudge === 'hit') outcome = 'hit';
-  else if (evidence.visibleJudge === 'low') outcome = 'low_confidence';
+  if (evidence.visibleJudge === 'hit' && evidence.support.length) outcome = 'hit';
+  else if (evidence.visibleJudge === 'low' && evidence.support.length) outcome = 'low_confidence';
   else if (evidence.hiddenJudge === 'hit') outcome = 'denied';
 
   let extra = { answer: NO_EVIDENCE, citations: [], conflicts: [], risks: [], versionNotes: [], caliberLines: [], aiUsed: false };
-  const aiOn = resolveConfig().enabled;
-  let knowledgeFailed = false;
-  let streamed = false;
-  const pushDelta = (text) => {
-    if (!text) return;
-    streamed = true;
-    emit({ type: 'delta', text });
-  };
-  if (aiOn) {
+  if (outcome === 'hit' && resolveConfig().enabled) {
     emit({ type: 'status', text: '正在阅读你能看到的材料' });
+    const pushDelta = (text) => emit({ type: 'delta', text });
     try {
       const ai = await answerFromKnowledge(user, cleanQuestion.text, evidence, history, onEvent ? pushDelta : null);
-      if (ai?.covered) {
-        outcome = 'hit';
+      if (ai.covered) {
         extra = ai.extra;
-        if (onEvent && !streamed) pushDelta(extra.answer);
-      } else if (outcome === 'hit' && evidence.support.length) {
+      } else {
         const originals = new Set(evidence.support.filter(({ item }) => !item.distilled).map(({ item }) => item.chunkId));
         const support = evidence.support.filter(({ item }) => !item.distilled || !originals.has(item.chunkId));
         extra = composeAnswer({ ...evidence, support });
-      } else {
-        if (streamed) {
-          streamed = false;
-          emit({ type: 'replace', text: '' });
-        }
-        if (outcome !== 'denied') outcome = 'miss';
       }
     } catch (error) {
-      knowledgeFailed = true;
-      outcome = outcome === 'denied' ? 'denied' : 'miss';
-      extra = {
-        answer: `模型调用失败：${error.message || '请稍后重试'}。本次没有改用关键词摘录。`,
-        citations: [],
-        conflicts: [],
-        risks: [],
-        versionNotes: [],
-        caliberLines: [],
-        aiUsed: false
-      };
+      outcome = 'miss';
+      extra.answer = `模型调用失败：${error.message || '请稍后重试'}。本次没有改用关键词摘录。`;
     }
+  } else if (evidence.support.length) {
+    extra = composeAnswer(evidence);
   }
-  if (!aiOn && (outcome === 'hit' || outcome === 'low_confidence')) {
-    extra = await polishAnswer(evidence, composeAnswer(evidence));
-  }
-  if (!knowledgeFailed && (outcome === 'miss' || outcome === 'denied')) {
-    try {
-      if (onEvent) emit({ type: 'status', text: '材料里没有可直接引用的依据，正在请模型回答' });
-      const text = await openModelAnswer(cleanQuestion.text, history, onEvent ? pushDelta : null);
-      if (text) {
-        extra = { answer: text, citations: [], conflicts: [], risks: [], versionNotes: [], caliberLines: [], aiUsed: true };
-      }
-    } catch (error) {
-      extra = {
-        ...extra,
-        answer: `${NO_EVIDENCE}\n\n模型调用失败：${error.message || '请稍后重试'}`
-      };
-    }
-  }
-  const publicOutcome = outcome === 'hit' ? 'hit' : outcome === 'low_confidence' ? 'low_confidence' : extra.aiUsed ? 'chat' : 'no_evidence';
+  const publicOutcome = outcome === 'hit' || outcome === 'low_confidence' ? outcome : 'no_evidence';
   const answer = extra.answer;
-  if (onEvent && answer && !streamed) emit({ type: 'replace', text: answer });
-  else if (onEvent && streamed && answer) emit({ type: 'replace', text: answer });
+  emit({ type: 'replace', text: answer });
 
   const payload = {
     answer,

@@ -65,14 +65,14 @@ const CASES = [
     title: '库内无依据则拒答',
     role: 'staff',
     question: '食堂本周菜单是什么',
-    check: (result) => result.outcome === 'miss' && result.answer.includes('未查到或无权限') && result.citations.length === 0
+    check: (result) => result.outcome === 'miss' && result.answer === CASES_TEXT && result.citations.length === 0
   },
   {
     id: 'DENY-STAFF',
     title: '越权提问不泄露受限材料',
     role: 'staff',
     question: '青岚专项的内部代号是什么',
-    check: (result) => result.outcome === 'denied' && result.answer.includes('未查到或无权限') && !result.answer.includes('QL-17') && result.citations.length === 0
+    check: (result) => result.outcome === 'denied' && result.answer === CASES_TEXT && !result.answer.includes('QL-17') && result.citations.length === 0
   },
   {
     id: 'ALLOW-ADMIN',
@@ -105,7 +105,7 @@ const CASES = [
   }
 ];
 
-const CASES_TEXT = '未查到或无权限。当前账号授权范围内没有可引用依据，因此不能给出结论，也不会编造答案；系统同时不会透露授权范围之外是否存在相关材料。';
+const CASES_TEXT = '未查询到相关知识点';
 
 function session(row) {
   return { id: row.id, username: row.username, role: row.role, display_name: row.display_name, displayName: row.display_name };

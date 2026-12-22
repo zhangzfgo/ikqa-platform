@@ -125,11 +125,11 @@ export function collectStats(user, { from, to, category } = {}) {
       '提问量：统计周期内的问答记录条数，多轮对话每一轮各计 1 次。',
       '命中：授权范围内最高匹配分达到当前统计口径中的命中阈值，且答案含至少一条引用。',
       '低置信：有弱相关原文，但未达到命中阈值，答案中会提示不能直接当作结论。',
-      '未查到或无权限：授权范围内没有可引用依据。对普通用户不区分“库内完全没有”和“超出授权”，避免泄露材料是否存在。',
+      '未查询到相关知识点：授权范围内没有可引用依据。对普通用户不区分“库内完全没有”和“超出授权”，避免泄露材料是否存在。',
       '命中率 = 命中数 / 提问量。低置信、未查到、越权拦截都不计入分子。',
       '知识条目：状态为有效或修订中的材料数，不含已下线、已合并条目，也不把历史版本重复计数。',
       '覆盖率分母是当前用户可见的有效知识条目。按主题筛选时，只统计引用了该主题的提问。',
-      manager ? '管理员可另见越权拦截次数，该拆分不改变命中率分子和分母。' : '越权拦截在本视图中并入未查到或无权限。'
+      manager ? '管理员可另见越权拦截次数，该拆分不改变命中率分子和分母。' : '越权拦截在本视图中并入未查询到相关知识点。'
     ],
     summary: {
       questions,
@@ -163,7 +163,7 @@ export function statsCsv(stats) {
   lines.push(['概览', '提问量', stats.summary.questions]);
   lines.push(['概览', '命中', stats.summary.hit]);
   lines.push(['概览', '低置信', stats.summary.lowConfidence]);
-  lines.push(['概览', '未查到或无权限', stats.summary.miss]);
+  lines.push(['概览', '未查询到相关知识点', stats.summary.miss]);
   if (stats.summary.denied !== undefined) lines.push(['概览', '越权拦截', stats.summary.denied]);
   lines.push(['概览', '命中率', stats.summary.hitRate]);
   lines.push(['概览', '可见条目', stats.coverage.activeItems]);

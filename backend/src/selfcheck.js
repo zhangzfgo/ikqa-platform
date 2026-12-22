@@ -87,7 +87,7 @@ const dup = createMaterial(admin, {
   title: '知识中台产品简介复印稿',
   category: '产品资料',
   level: 'public',
-  content: '知识中台产品简介\n本平台用于集中管理制度、口径、纪要和数据表，支持自然语言提问，并在答案中给出材料名称和段落位置。\n授权范围内没有依据时，会明确告知未查到或无权限，不会编造结论。'
+  content: '知识中台产品简介\n本平台用于集中管理制度、口径、纪要和数据表，支持自然语言提问，并在答案中给出材料名称和段落位置。\n授权范围内没有依据时，会明确告知未查询到相关知识点，不会编造结论。'
 }, 'selfcheck');
 check('相似材料会先确认', dup.needConfirm === true && dup.similar.length > 0);
 

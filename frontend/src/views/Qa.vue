@@ -4,7 +4,7 @@
       <div class="hero-grid"><div class="hero-copy">
       <p class="eyebrow light">智能问答</p>
       <h1>问一句，<br />答案回到原文。</h1>
-      <p class="hero-sub">答案附原文出处 · 口径按业务时点适用 · 通用知识回答单独标注</p>
+      <p class="hero-sub">答案附原文出处 · 口径按业务时点适用</p>
       <form class="qa-box" @submit.prevent="ask">
         <svg class="ic search-ic" aria-hidden="true"><use href="#i-search"></use></svg>
         <input v-model="question" type="text" placeholder="输入问题，例如：差旅报销标准是多少？" autocomplete="off" aria-label="输入问题" />
@@ -53,7 +53,7 @@
         <article class="feat">
           <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-shield"></use></svg></span>
           <h3>回答有边界</h3>
-          <p>优先依据您可见的材料回答。通用知识回答会单独标注，不与材料原文混淆；不可见的材料不会参与作答。</p>
+          <p>只依据您有权查看的材料和口径回答。查不到可引用依据时，系统会提示“未查询到相关知识点”。</p>
         </article>
         <article class="feat">
           <span class="feat-ic"><svg class="ic" aria-hidden="true"><use href="#i-clock"></use></svg></span>
@@ -81,7 +81,7 @@
         <span v-if="item.role !== 'user'" class="avt"><svg class="ic" aria-hidden="true"><use href="#i-spark"></use></svg></span>
         <div class="msg-body">
           <div class="answer-text" :class="{ streaming: item.streaming }">{{ item.content || item.status || '正在思考' }}</div>
-          <div v-if="item.meta" class="ans-foot">
+          <div v-if="item.meta && item.content !== outcomeName.no_evidence" class="ans-foot">
             <span class="badge" :class="item.meta.publicOutcome === 'hit' ? 'badge-success' : 'badge-warn'">{{ outcomeName[item.meta.publicOutcome] }}</span>
             <span v-if="item.meta.aiUsed" class="badge badge-accent">模型综合</span>
             <span class="badge badge-muted">时点 {{ item.meta.businessDate }}</span>

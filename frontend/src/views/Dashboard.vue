@@ -40,7 +40,7 @@
           <h4>结果构成</h4>
           <div class="top-list">
             <div class="top-item"><span class="q">低置信</span><span class="v">{{ stats.summary.lowConfidence }}</span></div>
-            <div class="top-item"><span class="q">未查到或无权限</span><span class="v">{{ stats.summary.miss }}</span></div>
+            <div class="top-item"><span class="q">未查询到相关知识点</span><span class="v">{{ stats.summary.miss }}</span></div>
             <div class="top-item" v-if="stats.summary.denied !== undefined"><span class="q">越权拦截</span><span class="v">{{ stats.summary.denied }}</span></div>
             <div class="top-item"><span class="q">覆盖率 · 已引用 {{ stats.coverage.citedItems }} 条</span><span class="v">{{ pct(stats.coverage.rate) }}</span></div>
           </div>
