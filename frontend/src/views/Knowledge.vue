@@ -11,6 +11,7 @@
         <button v-if="canEdit" class="primary" @click="openCreate">接入材料</button>
       </div>
     </div>
+    <div v-if="successMessage" class="ingest-success" role="status">{{ successMessage }}</div>
     <div v-if="!detail">
       <div class="toolbar" style="margin-bottom:14px">
         <input v-model="keyword" placeholder="搜索标题" @keyup.enter="load" />
@@ -83,9 +84,10 @@
     </div>
     <!-- 挂载到 body，避免页面位移动画改变固定定位弹窗的包含块。 -->
     <Teleport to="body">
-    <div v-if="creating" class="dialog-mask" @click.self="creating = false">
-      <form class="dialog" @submit.prevent="create">
+    <div v-if="creating" class="dialog-mask" @click.self="!creatingBusy && (creating = false)">
+      <form class="dialog" :aria-busy="creatingBusy" @submit.prevent="create">
         <h3>接入材料</h3>
+        <fieldset class="ingest-fields" :disabled="creatingBusy">
         <div class="tabs">
           <button type="button" class="ghost" @click="mode = 'file'">文件</button>
           <button type="button" class="ghost" @click="mode = 'online'">在线录入</button>
@@ -118,10 +120,13 @@
           <strong>发现相似材料，请确认是否仍要入库。</strong>
           <div v-for="item in similar" :key="item.id">《{{ item.title }}》相似度 {{ item.score }}</div>
         </div>
+        <p v-if="createError" class="risk" role="alert">{{ createError }}</p>
+        <p v-if="creatingBusy" class="small muted" role="status">正在入库，请稍候…</p>
         <div class="row-actions" style="margin-top:12px">
-          <button class="primary" type="submit">{{ similar.length ? '确认仍然入库' : '入库' }}</button>
+          <button class="primary" type="submit">{{ creatingBusy ? '入库中…' : similar.length ? '确认仍然入库' : '入库' }}</button>
           <button class="ghost" type="button" @click="creating = false">取消</button>
         </div>
+        </fieldset>
       </form>
     </div>
     </Teleport>
@@ -147,6 +152,9 @@ const status = ref('');
 const creating = ref(false);
 const mode = ref('online');
 const similar = ref([]);
+const creatingBusy = ref(false);
+const successMessage = ref('');
+const createError = ref('');
 const showVersion = ref(false);
 const showMerge = ref(false);
 const versionText = ref('');
@@ -197,11 +205,18 @@ async function loadDetail(id) {
 }
 
 function openCreate() {
+  if (creatingBusy.value) return;
   similar.value = [];
+  createError.value = '';
+  successMessage.value = '';
   creating.value = true;
 }
 
 async function create() {
+  if (creatingBusy.value) return;
+  creatingBusy.value = true;
+  createError.value = '';
+  flash('');
   try {
     let data;
     const force = similar.value.length > 0;
@@ -224,12 +239,19 @@ async function create() {
       similar.value = data.similar || [];
       return;
     }
+    successMessage.value = data.material
+      ? `《${data.material.title}》入库成功`
+      : `入库成功，共 ${(data.saved || []).length} 份材料`;
     creating.value = false;
     similar.value = [];
-    if (data.material) router.push(`/knowledge/${data.material.id}`);
-    else load();
+    Object.assign(form, { title: '', content: '', url: '', batch: '', file: null });
+    if (data.material) await router.push(`/knowledge/${data.material.id}`);
+    else await load();
   } catch (error) {
-    flash(error.message);
+    if (creating.value) createError.value = error.message;
+    else flash(error.message);
+  } finally {
+    creatingBusy.value = false;
   }
 }
 
