@@ -4,7 +4,7 @@
     <aside class="sidebar" aria-label="主导航">
       <router-link class="brand side-link" to="/qa" aria-label="回到智能问答">
         <span class="brand-mark"><svg class="ic" aria-hidden="true"><use href="#i-spark" /></svg></span>
-        <span class="brand-text"><b>智库问答</b><small>智能知识问答与辅助支撑平台 V2.0</small></span>
+        <span class="brand-text"><b>鸿程智库问答</b><small>智能知识问答与辅助支撑平台 V2.0</small></span>
       </router-link>
       <nav class="side-nav">
         <div class="side-label">工作台</div>

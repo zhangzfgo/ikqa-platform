@@ -90,7 +90,7 @@ button, input, select, textarea { font-family: var(--font-body); }
 .brand-mark .ic { width: 18px; height: 18px; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
 .brand-text b { font-family: var(--font-display); font-size: 16px; font-weight: 600; color: var(--fg); letter-spacing: .01em; }
-.brand-text small { font-size: 11px; color: var(--meta); margin-top: 3px; letter-spacing: .02em; }
+.brand-text small { font-size: 11px; color: var(--meta); margin-top: 3px; white-space: nowrap; }
 
 .side-nav { display: flex; flex-direction: column; gap: 2px; }
 .side-label {
@@ -776,7 +776,6 @@ button, a { touch-action: manipulation; }
 .main > .banner { max-width: 1180px; margin-inline: auto; }
 .main:focus { outline: none; }
 .brand-text { min-width: 0; }
-.brand-text small { font-size: 9px; white-space: nowrap; letter-spacing: 0; }
 .side-user { margin-top: auto; padding-top: 16px; }
 .side-nav { padding-bottom: 22px; }
 .side-user .u-main b { overflow-wrap: anywhere; }
