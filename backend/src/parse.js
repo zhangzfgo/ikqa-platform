@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { lookup } from 'node:dns/promises';
+import dns from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { httpError, splitParas } from './util.js';
 
@@ -195,11 +195,33 @@ export async function fetchWebpage(url) {
   if (!['http:', 'https:'].includes(parsed.protocol)) throw httpError(400, '仅支持 http 或 https');
   const host = parsed.hostname.toLowerCase();
   if (host === 'localhost' || host.endsWith('.local')) throw httpError(400, '不允许抓取本机地址');
-  const addresses = isIP(host) ? [host] : (await lookup(host, { all: true })).map((item) => item.address);
+  let addresses;
+  try {
+    addresses = isIP(host) ? [host] : (await dns.lookup(host, { all: true })).map((item) => item.address);
+  } catch {
+    throw httpError(400, '无法解析网页域名，请检查地址是否正确，以及服务器的 DNS 和网络连接');
+  }
+  if (!addresses.length) throw httpError(400, '网页域名没有可用地址，请检查地址或稍后重试');
   if (addresses.some(isPrivate)) throw httpError(400, '不允许抓取内网或本机地址');
-  const response = await fetch(parsed, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
-  if (response.status >= 300 && response.status < 400) throw httpError(400, '不跟随网页跳转');
-  if (!response.ok) throw httpError(400, `抓取失败，状态 ${response.status}`);
-  const html = await response.text();
-  return htmlToText(html).slice(0, 200000);
+  let html;
+  try {
+    const response = await fetch(parsed, { redirect: 'manual', signal: AbortSignal.timeout(8000) });
+    if (response.status >= 300 && response.status < 400) throw httpError(400, '网页发生跳转，请在浏览器打开后，复制最终地址重新入库');
+    if (!response.ok) throw httpError(400, `抓取失败，目标网站返回状态 ${response.status}`);
+    html = await response.text();
+  } catch (error) {
+    if (error.status) throw error;
+    const cause = error.cause || error;
+    const codes = [cause.code, ...(cause.errors || []).map((item) => item.code)].filter(Boolean);
+    if (error.name === 'TimeoutError' || codes.some((code) => /TIMEOUT|TIMEDOUT/.test(code))) {
+      throw httpError(400, '网页抓取超时（8 秒），请稍后重试或改用文件上传、在线录入');
+    }
+    if (codes.some((code) => /CERT|TLS|SSL|SELF_SIGNED/.test(code))) {
+      throw httpError(400, '无法验证目标网站的 HTTPS 证书，请检查网站证书或改用文件上传、在线录入');
+    }
+    throw httpError(400, '无法连接目标网站或读取网页，请检查地址及服务器网络，或改用文件上传、在线录入');
+  }
+  const text = htmlToText(html).slice(0, 200000);
+  if (!text.trim()) throw httpError(400, '网页未返回可入库的正文，请改用文件上传或在线录入');
+  return text;
 }
