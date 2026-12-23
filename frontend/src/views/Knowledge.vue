@@ -70,9 +70,12 @@
           <span class="tag">{{ sourceName[detail.sourceType] }}</span>
         </div>
         <div class="row-actions" style="margin-top:12px" v-if="canEdit && detail.status !== 'merged'">
-          <button class="ghost" @click="setStatus('revising')">标记修订中</button>
-          <button class="ghost" @click="setStatus('active')">结束修订</button>
-          <button class="ghost" @click="setStatus('offline')">下线</button>
+          <button v-if="detail.status === 'offline'" class="ghost" @click="setStatus('active')">上线</button>
+          <template v-else>
+            <button v-if="detail.status === 'revising'" class="ghost" @click="setStatus('active')">结束修订</button>
+            <button v-else class="ghost" @click="setStatus('revising')">标记修订中</button>
+            <button class="ghost" @click="setStatus('offline')">下线</button>
+          </template>
           <button class="ghost" @click="showVersion = !showVersion">追加新版本</button>
           <button class="ghost" @click="showMerge = !showMerge">合并</button>
           <button class="ghost" @click="distill">用模型重新蒸馏</button>
@@ -330,8 +333,11 @@ async function removeMaterial(row) {
 }
 
 async function setStatus(next) {
+  const id = detail.value.id;
   try {
-    detail.value = await api(`/api/materials/${detail.value.id}/status`, { method: 'POST', body: { status: next } });
+    const updated = await api(`/api/materials/${id}/status`, { method: 'POST', body: { status: next } });
+    if (detail.value?.id === id) detail.value = updated;
+    await load();
   } catch (error) {
     flash(error.message);
   }
